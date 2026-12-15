@@ -101,11 +101,8 @@ function App() {
   const [historyError, setHistoryError] = useState('')
 
   const [currentUser, setCurrentUser] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('studymate_user')) || null
-    } catch {
-      return null
-    }
+    const storedUser = localStorage.getItem('studymate_user')
+    return storedUser ? JSON.parse(storedUser) : null
   })
 
   const [authLoading, setAuthLoading] = useState(false)
@@ -462,8 +459,29 @@ useEffect(() => {
       return
     }
 
-    if (form.password.length < 8) {
-      setAuthError('Password must be at least 8 characters.')
+    // Validate password complexity for both signup and login
+    const validatePassword = (pwd) => {
+      if (pwd.length < 8) {
+        return 'Password must be at least 8 characters.'
+      }
+      if (!/[a-z]/.test(pwd)) {
+        return 'Password must contain at least one lowercase letter.'
+      }
+      if (!/[A-Z]/.test(pwd)) {
+        return 'Password must contain at least one uppercase letter.'
+      }
+      if (!/\d/.test(pwd)) {
+        return 'Password must contain at least one digit.'
+      }
+      if (!/[!@#$%^&*]/.test(pwd)) {
+        return 'Password must contain at least one special character (!@#$%^&*).'
+      }
+      return null
+    }
+
+    const pwdError = validatePassword(form.password)
+    if (pwdError) {
+      setAuthError(pwdError)
       return
     }
 
@@ -1297,7 +1315,7 @@ const quizScore = currentQuiz
   }
 
   // Login screen
-  if (!currentUser) {
+  if (!token) {
     return (
       <div className="auth-screen">
         <div className="auth-brand">
@@ -1387,7 +1405,7 @@ const quizScore = currentQuiz
 
               <input
                 type="password"
-                placeholder="At least 8 characters"
+                placeholder="8+ chars, Uppercase, lowercase, digit, !@#$%^&*"
                 value={form.password}
                 onChange={(e) =>
                   setForm({ ...form, password: e.target.value })
@@ -3845,13 +3863,17 @@ if (activePage === 'Notes Generator') {
 
         <div className="sidebar-profile">
           <span className="avatar">
-            {currentUser.name.charAt(0).toUpperCase()}
+            {currentUser?.name?.charAt(0).toUpperCase() || 'G'}
           </span>
 
           <div>
-            <strong>{currentUser.name}</strong>
-            <small>{currentUser.email}</small>
+            <strong>{currentUser?.name || 'Guest Student'}</strong>
+            <small>{currentUser?.email || 'guest@studymate.local'}</small>
           </div>
+
+          <button className="logout-btn" onClick={logout}>
+            Logout ✦
+          </button>
         </div>
       </aside>
 
@@ -3866,17 +3888,19 @@ if (activePage === 'Notes Generator') {
             <span className="notification">♧</span>
 
             <span className="avatar">
-              {currentUser.name.charAt(0).toUpperCase()}
+              {currentUser?.name?.charAt(0).toUpperCase() || 'G'}
             </span>
 
             <div>
-              <strong>Hi, {currentUser.name}</strong>
-              <small>Student</small>
+              <strong>Hi, {currentUser?.name || 'Guest'}</strong>
+              <small>{token ? 'Logged In' : 'Guest'}</small>
             </div>
 
-            <button className="logout-btn" onClick={logout}>
-              Logout ↗
-            </button>
+            {token && (
+              <button className="logout-btn" onClick={logout}>
+                Logout
+              </button>
+            )}
           </div>
         </header>
 
