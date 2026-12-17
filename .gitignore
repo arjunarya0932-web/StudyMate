@@ -13,7 +13,7 @@ studymate.db*
 
 # User-generated data
 uploads/
-data/
+/data/
 
 # Virtual environments
 backend/.venv/
