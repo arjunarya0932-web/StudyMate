@@ -1,7 +1,56 @@
-from ollama import chat
-import re
 
-MODEL_NAME = "qwen2.5:1.5b"
+import json
+import os
+import re
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+
+GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
+MODEL_NAME = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+
+
+def _groq_chat(messages, temperature=0.2):
+    api_key = os.getenv("GROQ_API_KEY")
+
+    if not api_key:
+        raise RuntimeError("GROQ_API_KEY is not configured on the server.")
+
+    payload = {
+        "model": MODEL_NAME,
+        "messages": messages,
+        "temperature": temperature,
+    }
+
+    request = Request(
+        GROQ_API_URL,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+
+    try:
+        with urlopen(request, timeout=90) as response:
+            result = json.loads(response.read().decode("utf-8"))
+
+        return result["choices"][0]["message"]["content"]
+
+    except HTTPError as error:
+        error_body = error.read().decode("utf-8", errors="replace")
+        print(f"Groq API HTTP error {error.code}: {error_body}")
+        raise RuntimeError(
+            f"AI provider returned an error (HTTP {error.code})."
+        ) from error
+
+    except URLError as error:
+        print(f"Groq API connection error: {error}")
+        raise RuntimeError("Could not connect to the AI provider.") from error
+
+    except (KeyError, IndexError, json.JSONDecodeError) as error:
+        raise RuntimeError("The AI provider returned an invalid response.") from error
 
 
 def find_relevant_pdf_text(pdf_text: str, question: str) -> str:
@@ -41,7 +90,6 @@ def find_relevant_pdf_text(pdf_text: str, question: str) -> str:
 
     scored.sort(key=lambda item: item[0], reverse=True)
 
-    # Include the strongest matches, preserving document order.
     best_score = scored[0][0]
     selected = [
         sentence for score, sentence in scored
@@ -76,17 +124,15 @@ Do not invent facts. Say when you are unsure.
 
     messages.append({"role": "user", "content": prompt})
 
-    response = chat(model=MODEL_NAME, messages=messages)
-    return response.message.content
+    return _groq_chat(messages)
 
 
 def generate_pdf_summary(pdf_text: str) -> str:
     if len(pdf_text.split()) < 20:
         return "Not enough readable content in this PDF to generate a reliable summary."
 
-    response = chat(
-        model=MODEL_NAME,
-        messages=[
+    return _groq_chat(
+        [
             {
                 "role": "system",
                 "content": """
@@ -106,10 +152,8 @@ STRICT RULES:
                 "content": f"Summarize this PDF:\n\n{pdf_text[:30000]}"
             }
         ],
-        options={"temperature": 0}
+        temperature=0
     )
-
-    return response.message.content
 
 
 def generate_pdf_answer(pdf_text: str, question: str) -> str:
@@ -118,9 +162,8 @@ def generate_pdf_answer(pdf_text: str, question: str) -> str:
     if not relevant_text:
         return "This information is not clearly available in the uploaded PDF."
 
-    response = chat(
-        model=MODEL_NAME,
-        messages=[
+    return _groq_chat(
+        [
             {
                 "role": "system",
                 "content": """
@@ -155,16 +198,13 @@ Answer only from the supplied PDF information.
 """
             }
         ],
-        options={"temperature": 0}
+        temperature=0
     )
-
-    return response.message.content
 
 
 def generate_pdf_topics(pdf_text: str) -> str:
-    response = chat(
-        model=MODEL_NAME,
-        messages=[
+    return _groq_chat(
+        [
             {
                 "role": "system",
                 "content": """
@@ -181,16 +221,13 @@ Use a numbered Markdown list.
                 "content": f"Identify important topics from this PDF:\n\n{pdf_text[:30000]}"
             }
         ],
-        options={"temperature": 0}
+        temperature=0
     )
-
-    return response.message.content
 
 
 def generate_pdf_questions(pdf_text: str) -> str:
-    response = chat(
-        model=MODEL_NAME,
-        messages=[
+    return _groq_chat(
+        [
             {
                 "role": "system",
                 "content": """
@@ -208,7 +245,5 @@ Return a numbered Markdown list.
                 "content": f"Create important study questions from this PDF:\n\n{pdf_text[:30000]}"
             }
         ],
-        options={"temperature": 0}
+        temperature=0
     )
-
-    return response.message.content
